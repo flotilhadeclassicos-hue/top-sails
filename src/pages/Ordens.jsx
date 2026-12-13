@@ -262,7 +262,7 @@ export function OrdemForm({ initial, ordens, onSave, onClose }) {
         <FField label="Cliente *" col="1 / -1">
           <select value={form.clienteId} onChange={e => setForm(f => ({ ...f, clienteId:e.target.value }))} required className="erp-select">
             <option value="">Selecione o cliente...</option>
-            {clientes.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            {[...clientes].sort((a, b) => (a.nome || '').trim().localeCompare((b.nome || '').trim(), 'pt-BR', { sensitivity: 'base' })).map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
           </select>
         </FField>
         <FField label="Embarcação">

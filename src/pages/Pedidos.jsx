@@ -947,7 +947,7 @@ export function PedidoForm({ initial, pedidos, onSave, onClose, onPreview }) {
           <FF label="Cliente *">
             <select value={form.clienteId} onChange={e => set('clienteId',e.target.value)} required className="erp-select">
               <option value="">Selecione o cliente...</option>
-              {clientes.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+              {[...clientes].sort((a, b) => (a.nome || '').trim().localeCompare((b.nome || '').trim(), 'pt-BR', { sensitivity: 'base' })).map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
             </select>
           </FF>
           <FF label="Embarcação">
