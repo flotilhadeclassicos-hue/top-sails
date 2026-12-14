@@ -32,6 +32,12 @@ const COMPANY = {
 }
 
 // ── PDF generation via HTML template ─────────────────────────────────────────
+// Todo texto digitado é escapado: o HTML do orçamento abre na sessão de quem visualiza
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
+const escLinhas = (v) => esc(String(v ?? '').trim()).replace(/\n/g, '<br>')
+// Sem allow-scripts: nada dentro do orçamento executa código
+const SANDBOX = 'allow-same-origin allow-modals'
+
 function buildHTML(pedido, templateImagem) {
   // Dados da empresa (Cadastros → Empresa), com fallback para os valores padrão
   const emp = readLocal('ts_empresa', {})
@@ -50,13 +56,13 @@ function buildHTML(pedido, templateImagem) {
 
   const linhasTabela = itensValidos.map((item, idx) => `
     <tr>
-      <td>${item.descricao}</td>
-      <td class="center">${item.quantidade}</td>
+      <td>${esc(item.descricao)}</td>
+      <td class="center">${esc(item.quantidade)}</td>
       <td class="right">${formatCurrency(parseFloat(item.precoUnitario) || 0)}</td>
       <td class="right">${formatCurrency(parseFloat(item.precoTotal) || 0)}</td>
     </tr>`).join('')
 
-  const obsText = (pedido.observacoes || '').trim().replace(/\n/g, '<br>')
+  const obsText = escLinhas(pedido.observacoes)
 
   // Dados bancários sempre do cadastro da empresa (emp já foi declarado acima)
   const bancosLinhas = [
@@ -66,8 +72,8 @@ function buildHTML(pedido, templateImagem) {
     emp.conta   ? `C/C: ${emp.conta}`       : '',
   ].filter(Boolean)
   const bancosText = bancosLinhas.length
-    ? bancosLinhas.join('<br>')
-    : (pedido.dadosBancarios || '').trim().replace(/\n/g, '<br>')
+    ? bancosLinhas.map(esc).join('<br>')
+    : escLinhas(pedido.dadosBancarios)
 
   const titulo = `${pedido.numero}${cliente ? ' — ' + cliente.nome : ''}`
 
@@ -75,7 +81,7 @@ function buildHTML(pedido, templateImagem) {
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<title>${titulo}</title>
+<title>${esc(titulo)}</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap');
   * { margin:0; padding:0; box-sizing:border-box; }
@@ -148,12 +154,12 @@ function buildHTML(pedido, templateImagem) {
 <div class="page">
 
   <div class="company-info">
-    <div class="name">${company.nome.toUpperCase()}</div>
-    <div class="cnpj">${company.cnpj}</div>
+    <div class="name">${esc(company.nome.toUpperCase())}</div>
+    <div class="cnpj">${esc(company.cnpj)}</div>
     <div class="address">
-      ${company.endereco}<br>
-      ${company.cidade}<br>
-      ${company.telefone}
+      ${esc(company.endereco)}<br>
+      ${esc(company.cidade)}<br>
+      ${esc(company.telefone)}
     </div>
   </div>
 
@@ -163,15 +169,15 @@ function buildHTML(pedido, templateImagem) {
     <div class="meta-block">
       <label>Fatura de</label>
       <div class="value">
-        ${cliente?.nome || '—'}<br>
-        ${pedido.embarcacao ? `Embarcação: ${pedido.embarcacao}` : '&nbsp;'}
+        ${esc(cliente?.nome || '—')}<br>
+        ${pedido.embarcacao ? `Embarcação: ${esc(pedido.embarcacao)}` : '&nbsp;'}
       </div>
     </div>
     <div class="meta-block right">
       <label>Número</label>
       <div class="value">
-        ${pedido.numero}<br>
-        ${formatDate(pedido.data)}
+        ${esc(pedido.numero)}<br>
+        ${esc(formatDate(pedido.data))}
       </div>
     </div>
   </div>
@@ -234,6 +240,7 @@ async function renderCanvas(pedido, templateImagem) {
 
   const iframe = document.createElement('iframe')
   iframe.style.cssText = 'width:794px;height:1123px;border:none;background:#fff;'
+  iframe.setAttribute('sandbox', SANDBOX)
   container.appendChild(iframe)
   iframe.srcdoc = buildHTML(pedido, templateImagem)
 
@@ -551,6 +558,7 @@ export function PreviewModal({ pedido, onClose }) {
         <div style={{ width: 794 * scale, flexShrink:0 }}>
           <iframe
             ref={iframeRef}
+            sandbox={SANDBOX}
             srcDoc={html}
             style={{
               width:'794px', minHeight:'1123px', border:'none',
