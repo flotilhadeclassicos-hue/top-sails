@@ -28,6 +28,9 @@ Deno.serve(async (req) => {
     )
     if (authError || !caller) return err('Unauthorized: token inválido', 401)
 
+    const { data: acesso } = await supabaseAdmin.from('perfis_acesso').select('perfil').eq('user_id', caller.id).maybeSingle()
+    if (acesso?.perfil !== 'admin') return err('Acesso restrito a administradores')
+
     const apiUrl   = Deno.env.get('LA_BRUJULA_API_URL')
     const apiToken = Deno.env.get('LA_BRUJULA_API_TOKEN')
     if (!apiUrl || !apiToken) return err('Integração não configurada (LA_BRUJULA_API_URL / LA_BRUJULA_API_TOKEN)')

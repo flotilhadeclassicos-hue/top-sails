@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react'
-import { useLocalState, readLocal, writeLocal } from '../../hooks/useLocalState'
+import { useLocalState, readLocal, writeLocal, isOperacional, baixarRecebimento, estornarRecebimento } from '../../hooks/useLocalState'
 import { uuid, formatDate, formatCurrency, today, monthLabel } from '../../utils/helpers'
 import Modal, { ConfirmModal } from '../../components/ui/Modal'
 import Badge from '../../components/ui/Badge'
@@ -118,6 +118,12 @@ function BaixaModal({ conta, onClose, onDone }) {
     const novosLancIds = []
 
     try {
+      if (isOperacional()) {
+        await baixarRecebimento({ contaId:conta.id, forma, data:dt, categoriaId, descricao })
+        onDone(); onClose()
+        return
+      }
+
       if (forma === 'pix') {
         const fin = readLocal('ts_financeiro', [])
         const l = { id:uuid(), descricao, categoriaId, parteId:null, valor:conta.valor, tipo:'receita', data:dt, baixaCruzadaId:null, contaId:conta.id }
@@ -202,7 +208,7 @@ function BaixaModal({ conta, onClose, onDone }) {
           <select value={forma} onChange={e => { setForma(e.target.value); setParteId('') }} className="erp-select">
             <option value="pix">PIX → Bancos</option>
             <option value="dinheiro">Dinheiro → Caixinha</option>
-            <option value="cruzado">Pagamento Cruzado → Off Book</option>
+            {!isOperacional() && <option value="cruzado">Pagamento Cruzado → Off Book</option>}
           </select>
         </div>
         <div>
@@ -352,6 +358,10 @@ export default function ContasReceber() {
   const qtdAtraso = baseContas.filter(isAtrasada).length
 
   const handleEstorno = async (conta) => {
+    if (isOperacional()) {
+      try { await estornarRecebimento(conta.id) } catch (e) { alert(e.message) }
+      return
+    }
     try {
       if (conta.formaPagamento==='pix')      { await writeLocal('ts_financeiro', readLocal('ts_financeiro',[]).filter(l=>!conta.lancIds?.includes(l.id))) }
       else if (conta.formaPagamento==='dinheiro') { await writeLocal('ts_caixinha', readLocal('ts_caixinha',[]).filter(l=>!conta.lancIds?.includes(l.id))) }
@@ -443,9 +453,9 @@ export default function ContasReceber() {
                         <button onClick={() => setBaixaItem(conta)} className="erp-icon-btn green" title="Baixar (registrar recebimento)"><IconDownload /></button>
                         <button onClick={() => { setEditItem(conta); setShowForm(true) }} className="erp-icon-btn" title="Editar"><IconEdit /></button>
                       </>}
-                      {conta.status==='confirmado' && <button onClick={() => handleEstorno(conta)} className="erp-icon-btn warn" title="Estornar"><IconUndo /></button>}
-                      {isCruzado && <button onClick={() => { const ob=readLocal('ts_offBook',[]); const f=ob.find(i=>(conta.lancIds||[]).includes(i.id)&&i.baixaCruzadaId); if(f?.baixaCruzadaId) setCadeiaId(f.baixaCruzadaId) }} className="erp-icon-btn purple" title="Ver cadeia"><IconLink /></button>}
-                      <button onClick={() => setDeleteItem(conta)} className="erp-icon-btn danger" title="Excluir"><IconTrash /></button>
+                      {conta.status==='confirmado' && !(isCruzado && isOperacional()) && <button onClick={() => handleEstorno(conta)} className="erp-icon-btn warn" title="Estornar"><IconUndo /></button>}
+                      {isCruzado && !isOperacional() && <button onClick={() => { const ob=readLocal('ts_offBook',[]); const f=ob.find(i=>(conta.lancIds||[]).includes(i.id)&&i.baixaCruzadaId); if(f?.baixaCruzadaId) setCadeiaId(f.baixaCruzadaId) }} className="erp-icon-btn purple" title="Ver cadeia"><IconLink /></button>}
+                      {!(conta.status==='confirmado' && isOperacional()) && <button onClick={() => setDeleteItem(conta)} className="erp-icon-btn danger" title="Excluir"><IconTrash /></button>}
                     </span>
                   </td>
                 </tr>

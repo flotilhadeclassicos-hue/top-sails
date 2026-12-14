@@ -4,6 +4,11 @@ import { supabase } from '../lib/supabaseClient'
 const cache     = {}
 const listeners = {}
 
+// Perfil do usuário logado: 'admin' | 'operacional' | null (sem acesso) | undefined (não carregado)
+let perfil
+export const getPerfil = () => perfil
+export const isOperacional = () => perfil === 'operacional'
+
 // ── Canais Realtime: singleton por key (shared entre componentes) ──────────
 const channels = {}  // key -> { channel, refs, defaultValue }
 
@@ -54,15 +59,68 @@ function notify(key) {
 
 async function loadAll() {
   try {
+    const { data: p, error: erroPerfil } = await supabase.rpc('meu_perfil')
+    if (erroPerfil) { console.error('meu_perfil error:', erroPerfil.message); return }
+    perfil = p ?? null
+    if (!perfil) return
     const { data, error } = await supabase.from('kv_store').select('*')
     if (error) { console.error('kv_store loadAll error:', error.message); return }
     if (data) data.forEach(row => { cache[row.key] = row.value })
+    if (isOperacional()) await recarregarContas()
   } catch (e) {
     console.error('kv_store loadAll exception:', e)
   }
 }
 
+// ── Contas a receber do perfil operacional ─────────────────────────────────
+// Ele não lê nem grava a chave inteira: o banco devolve só as contas de clientes
+// e recebe só o que mudou.
+const CONTAS = 'ts_contasReceber'
+let gravacoesContas = 0
+
+async function rpcContas(fn, args) {
+  const { data, error } = await supabase.rpc(fn, args)
+  if (error) throw new Error(error.message)
+  return data || []
+}
+
+export async function recarregarContas() {
+  const lista = await rpcContas('ler_contas_receber')
+  if (gravacoesContas === 0) { cache[CONTAS] = lista; notify(CONTAS) }
+}
+
+async function gravarContas(value) {
+  const prev   = cache[CONTAS] || []
+  const antes  = new Map(prev.map(c => [c.id, JSON.stringify(c)]))
+  const ids    = new Set(value.map(c => c.id))
+  const salvar  = value.filter(c => antes.get(c.id) !== JSON.stringify(c))
+  const remover = prev.filter(c => !ids.has(c.id)).map(c => c.id)
+  if (!salvar.length && !remover.length) return
+  cache[CONTAS] = value
+  notify(CONTAS)
+  gravacoesContas++
+  let erro
+  try {
+    await rpcContas('gravar_contas_receber', { p_salvar: salvar, p_remover: remover })
+  } catch (e) { erro = e } finally { gravacoesContas-- }
+  await recarregarContas().catch(e => console.error('recarregarContas:', e.message))
+  if (erro) { console.error('gravar_contas_receber:', erro.message); throw erro }
+}
+
+export async function baixarRecebimento({ contaId, forma, data, categoriaId, descricao }) {
+  cache[CONTAS] = await rpcContas('baixar_recebimento', {
+    p_conta: contaId, p_forma: forma, p_data: data, p_categoria: categoriaId, p_descricao: descricao,
+  })
+  notify(CONTAS)
+}
+
+export async function estornarRecebimento(contaId) {
+  cache[CONTAS] = await rpcContas('estornar_recebimento', { p_conta: contaId })
+  notify(CONTAS)
+}
+
 async function dbWrite(key, value) {
+  if (key === CONTAS && isOperacional()) return gravarContas(value)
   const prev = cache[key]
   cache[key] = value
   notify(key)
@@ -130,6 +188,9 @@ export async function writeLocal(key, value) {
 export function preloadAll() {
   return ensureLoaded()
 }
+
+// Só no logout: durante um reload o perfil precisa continuar valendo
+export function limparPerfil() { perfil = undefined }
 
 export function clearCache() {
   Object.keys(cache).forEach(k => delete cache[k])

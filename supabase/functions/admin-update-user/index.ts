@@ -25,18 +25,24 @@ Deno.serve(async (req) => {
     )
     if (authError || !caller) return err('Unauthorized: token inválido')
 
+    const { data: acesso } = await supabaseAdmin.from('perfis_acesso').select('perfil').eq('user_id', caller.id).maybeSingle()
+    if (acesso?.perfil !== 'admin') return err('Acesso restrito a administradores')
+
     const body = await req.json()
-    const { action, email, password, nomeCompleto } = body
+    const { action, email, password, nomeCompleto, perfil } = body
 
     // ── Listar todos os usuários do Supabase Auth ──────────────────────────
     if (action === 'list') {
       const { data: listData, error: listError } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 })
       if (listError) return err(`listUsers: ${listError.message}`)
+      const { data: perfis, error: perfisError } = await supabaseAdmin.from('perfis_acesso').select('user_id, perfil')
+      if (perfisError) return err(`perfis: ${perfisError.message}`)
       const users = listData.users.map((u: { id: string; email?: string; created_at: string; email_confirmed_at?: string }) => ({
         id: u.id,
         email: u.email,
         created_at: u.created_at,
         confirmed: !!u.email_confirmed_at,
+        perfil: perfis.find((p: { user_id: string; perfil: string }) => p.user_id === u.id)?.perfil ?? null,
       }))
       return ok({ users })
     }
@@ -44,6 +50,7 @@ Deno.serve(async (req) => {
     // ── Criar usuário já confirmado (sem confirmação por e-mail) ───────────
     if (action === 'create') {
       if (!email || !password) return err('email e senha são obrigatórios')
+      if (!['admin', 'operacional'].includes(perfil)) return err('perfil inválido')
       const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({
         email,
         password,
@@ -51,6 +58,8 @@ Deno.serve(async (req) => {
         user_metadata: nomeCompleto ? { nomeCompleto } : undefined,
       })
       if (createError) return err(`createUser: ${createError.message}`)
+      const { error: perfilError } = await supabaseAdmin.from('perfis_acesso').insert({ user_id: created.user.id, perfil })
+      if (perfilError) return err(`Usuário criado, mas sem perfil de acesso: ${perfilError.message}`)
       return ok({ userId: created.user.id, email: created.user.email, confirmed: !!created.user.email_confirmed_at })
     }
 

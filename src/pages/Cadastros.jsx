@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useLocalState, writeLocal, readLocal } from '../hooks/useLocalState'
+import { useLocalState, writeLocal, readLocal, isOperacional } from '../hooks/useLocalState'
 import { supabase } from '../lib/supabaseClient'
 import { uuid } from '../utils/helpers'
 import Modal from '../components/ui/Modal'
@@ -501,7 +501,7 @@ function Usuarios() {
 
   // modal criar
   const [openNew, setOpenNew]   = useState(false)
-  const [formNew, setFormNew]   = useState({ nomeCompleto:'', email:'', senha:'' })
+  const [formNew, setFormNew]   = useState({ nomeCompleto:'', email:'', senha:'', perfil:'operacional' })
   const [showPwdNew, setShowPwdNew] = useState(false)
 
   // modal editar
@@ -530,11 +530,11 @@ function Usuarios() {
   const lista = authUsers
     ? authUsers.map(au => {
         const p = perfis.find(p => p.email?.toLowerCase() === au.email?.toLowerCase())
-        return { id: au.id, email: au.email, nomeCompleto: p?.nomeCompleto || au.email, confirmed: au.confirmed }
+        return { id: au.id, email: au.email, nomeCompleto: p?.nomeCompleto || au.email, confirmed: au.confirmed, perfil: au.perfil }
       })
     : perfis
 
-  const handleOpenNew = () => { setFormNew({ nomeCompleto:'', email:'', senha:'' }); setStatus(null); setShowPwdNew(false); setOpenNew(true) }
+  const handleOpenNew = () => { setFormNew({ nomeCompleto:'', email:'', senha:'', perfil:'operacional' }); setStatus(null); setShowPwdNew(false); setOpenNew(true) }
 
   const handleOpenEdit = (p) => {
     setEditTarget(p)
@@ -557,6 +557,7 @@ function Usuarios() {
         email: formNew.email,
         password: formNew.senha,
         nomeCompleto: formNew.nomeCompleto,
+        perfil: formNew.perfil,
       },
     })
 
@@ -571,7 +572,7 @@ function Usuarios() {
 
     // Adiciona à lista exibida já como confirmado, sem precisar recarregar
     setAuthUsers(prev => ([...(prev || []), {
-      id: data.userId, email: formNew.email, created_at: new Date().toISOString(), confirmed: true,
+      id: data.userId, email: formNew.email, created_at: new Date().toISOString(), confirmed: true, perfil: formNew.perfil,
     }]))
 
     setOpenNew(false)
@@ -630,14 +631,15 @@ function Usuarios() {
       <div className="erp-panel">
         <table className="erp-table">
           <thead><tr>
-            <th>Nome</th><th>E-mail</th><th style={{ width:90 }}>Status</th><th style={{ width:60 }}></th>
+            <th>Nome</th><th>E-mail</th><th style={{ width:110 }}>Perfil</th><th style={{ width:90 }}>Status</th><th style={{ width:60 }}></th>
           </tr></thead>
           <tbody>
-            {lista.length === 0 && <tr className="empty"><td colSpan={4}>{authUsers === null ? 'Carregando...' : 'Nenhum usuário registrado'}</td></tr>}
+            {lista.length === 0 && <tr className="empty"><td colSpan={5}>{authUsers === null ? 'Carregando...' : 'Nenhum usuário registrado'}</td></tr>}
             {lista.map(p => (
               <tr key={p.id || p.email}>
                 <td style={{ fontWeight:500 }}>{p.nomeCompleto}</td>
                 <td className="muted">{p.email}</td>
+                <td>{{ admin:'Administrador', operacional:'Operacional' }[p.perfil] || 'Sem acesso'}</td>
                 <td style={{ fontSize:'11px', color: p.confirmed === false ? '#C62828' : p.confirmed === true ? '#1B5E20' : '#54698D' }}>
                   {p.confirmed === false ? 'Não confirmado' : p.confirmed === true ? 'Confirmado' : '—'}
                 </td>
@@ -673,6 +675,12 @@ function Usuarios() {
                 </div>
               </FField>
             </div>
+            <FField label="Perfil *">
+              <select value={formNew.perfil} onChange={e => setFormNew(f => ({ ...f, perfil:e.target.value }))} className="erp-select">
+                <option value="operacional">Operacional (clientes, pedidos, ordens e contas a receber)</option>
+                <option value="admin">Administrador (acesso total)</option>
+              </select>
+            </FField>
             <StatusBox s={status} />
             <div style={{ display:'flex', justifyContent:'flex-end', gap:'8px', marginTop:'18px', paddingTop:'14px', borderTop:'1px solid #E4E7EA' }}>
               <button type="button" onClick={() => setOpenNew(false)} className="erp-btn erp-btn-secondary">Cancelar</button>
@@ -1138,12 +1146,13 @@ function TemplatePDF() {
 
 // ── Main ──────────────────────────────────────────────────────────────────────
 export default function Cadastros() {
-  const [tab, setTab] = useState('categorias')
+  const tabs = isOperacional() ? TABS.filter(t => t.id === 'clientes') : TABS
+  const [tab, setTab] = useState(isOperacional() ? 'clientes' : 'categorias')
 
   return (
     <div style={{ padding:'20px 24px' }}>
       <div className="erp-tabs" style={{ marginBottom:'16px' }}>
-        {TABS.map(t => (
+        {tabs.map(t => (
           <button key={t.id} onClick={() => setTab(t.id)} className={`erp-tab ${tab === t.id ? 'active' : ''}`}>
             {t.label}
           </button>

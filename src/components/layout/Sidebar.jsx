@@ -1,3 +1,6 @@
+import { isOperacional } from '../../hooks/useLocalState'
+import { PAGINAS_OPERACIONAL } from '../../lib/paginas'
+
 const navItems = [
   { id: 'dashboard',    label: 'Dashboard',         icon: '◈' },
   { id: 'cadastros',    label: 'Cadastros',        icon: '▤' },
@@ -36,7 +39,7 @@ export default function Sidebar({ currentPage, onNavigate, onLogout, user, onClo
 
       {/* Navigation */}
       <nav style={{ flex:1 }}>
-        {navItems.map(item => {
+        {navItems.filter(i => !isOperacional() || PAGINAS_OPERACIONAL.includes(i.id)).map(item => {
           const active = currentPage === item.id
           return (
             <button

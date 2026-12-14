@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { isOperacional } from '../hooks/useLocalState'
 import ContasReceber from './financeiro/ContasReceber'
 import ContasPagar from './financeiro/ContasPagar'
 import ClientesFinanceiro from './financeiro/ClientesFinanceiro'
@@ -14,6 +15,8 @@ export default function GestaoFinanceira() {
   const [tab, setTab] = useState('receber')
   const [showImport, setShowImport] = useState(false)
 
+  const tabs = isOperacional() ? TABS.filter(t => t.id !== 'pagar') : TABS
+
   const content = {
     receber:  <ContasReceber     key="receber"  />,
     pagar:    <ContasPagar       key="pagar"    />,
@@ -28,13 +31,13 @@ export default function GestaoFinanceira() {
       </nav>
       <div className="erp-toolbar">
         <h1 className="erp-page-title">Gestão Financeira</h1>
-        <button onClick={() => setShowImport(true)} className="erp-btn erp-btn-secondary" style={{ fontSize:'12px' }}>
+        {!isOperacional() && <button onClick={() => setShowImport(true)} className="erp-btn erp-btn-secondary" style={{ fontSize:'12px' }}>
           ↑ Importar Extrato North Sails
-        </button>
+        </button>}
       </div>
 
       <div className="erp-tabs">
-        {TABS.map(t => (
+        {tabs.map(t => (
           <button key={t.id} onClick={() => setTab(t.id)} className={`erp-tab ${tab===t.id?'active':''}`}>
             {t.label}
           </button>

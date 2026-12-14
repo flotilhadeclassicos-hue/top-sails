@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react'
-import { useLocalState, readLocal, writeLocal } from '../hooks/useLocalState'
+import { useLocalState, readLocal, writeLocal, isOperacional, baixarRecebimento } from '../hooks/useLocalState'
 import { uuid, formatDate, formatCurrency, addDays, today, generateOSNumber, monthLabel } from '../utils/helpers'
 import SortTh, { useSortable } from '../components/ui/SortTh'
 import Modal, { ConfirmModal } from '../components/ui/Modal'
@@ -75,6 +75,12 @@ function BaixaModal({ conta, onClose, onDone }) {
     const novosLancIds = []
 
     try {
+      if (isOperacional()) {
+        await baixarRecebimento({ contaId:conta.id, forma, data:dt, categoriaId, descricao })
+        onDone(); onClose()
+        return
+      }
+
       if (forma === 'pix') {
         const fin = readLocal('ts_financeiro', [])
         const lanc = { id:uuid(), descricao, categoriaId, parteId:null, valor:conta.valor, tipo:'receita', data:dt, baixaCruzadaId:null, contaId:conta.id }
@@ -145,7 +151,7 @@ function BaixaModal({ conta, onClose, onDone }) {
           <select value={forma} onChange={e => { setForma(e.target.value); setParteId(''); setErro('') }} className="erp-select">
             <option value="pix">PIX → Bancos</option>
             <option value="dinheiro">Dinheiro → Caixinha</option>
-            <option value="cruzado">Pagamento Cruzado → Off Book</option>
+            {!isOperacional() && <option value="cruzado">Pagamento Cruzado → Off Book</option>}
           </select>
         </div>
         <div>
